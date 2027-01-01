@@ -71,6 +71,9 @@ CFG :=
 ifeq ($(RELEASE),1)
 CFG += RELEASE
 endif
+ifeq ($(NOPROXY),1)
+CFG += NOPROXY
+endif
 
 # Required for no_std + alloc for now
 export RUSTC_BOOTSTRAP=1

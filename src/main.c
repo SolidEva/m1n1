@@ -73,7 +73,7 @@ void get_device_info(void)
 
 void run_actions(__maybe_unused u64 lp_sip0)
 {
-    bool usb_up = false;
+    __maybe_unused bool usb_up = false;
 
 #ifndef BRINGUP
 #ifdef EARLY_PROXY_TIMEOUT
@@ -121,6 +121,13 @@ void run_actions(__maybe_unused u64 lp_sip0)
 
     printf("No valid payload found\n");
 
+#ifdef NOPROXY
+    printf("NOPROXY set, not running proxy, halting\n");
+    iodev_console_flush();
+
+    // hang instead of panicing, so the error stays readable
+    cpu_sleep(false);
+#else
 #ifndef BRINGUP
     if (!usb_up) {
         usb_init();
@@ -131,6 +138,7 @@ void run_actions(__maybe_unused u64 lp_sip0)
     printf("Running proxy...\n");
 
     uartproxy_run(NULL);
+#endif
 }
 
 void m1n1_main(void)
