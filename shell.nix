@@ -16,6 +16,7 @@ crosspkgs.mkShell {
     rustPlatform.cargoSetupHook
     rustPackages.clippy
     pkgs.rust-analyzer
+    pkgs.rustfmt
   ];
 
   shellHook = ''
