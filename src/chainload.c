@@ -114,7 +114,7 @@ int chainload_image(void *image, size_t size, char **vars, size_t var_cnt)
 
 #ifdef CHAINLOADING
 
-int chainload_load(const char *spec, char **vars, size_t var_cnt)
+int chainload_load(const char *spec, char **vars, size_t var_cnt, size_t var_cap)
 {
     void *image;
     size_t size;
@@ -130,16 +130,22 @@ int chainload_load(const char *spec, char **vars, size_t var_cnt)
     if (ret < 0)
         return ret;
 
+    // Tell the next stage how this payload was verified
+    for (const char *const *v = rust_chainload_secureboot(); *v; v++)
+        if (var_cnt < var_cap)
+            vars[var_cnt++] = (char *)*v;
+
     return chainload_image(image, size, vars, var_cnt);
 }
 
 #else
 
-int chainload_load(const char *spec, char **vars, size_t var_cnt)
+int chainload_load(const char *spec, char **vars, size_t var_cnt, size_t var_cap)
 {
     UNUSED(spec);
     UNUSED(vars);
     UNUSED(var_cnt);
+    UNUSED(var_cap);
 
     printf("Chainloading files not supported in this build!\n");
     return -1;

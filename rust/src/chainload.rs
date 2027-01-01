@@ -5,6 +5,7 @@ use crate::c_size_t;
 use crate::gpt;
 use crate::nvme;
 use crate::println;
+use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 use base64::prelude::*;
@@ -33,7 +34,23 @@ impl KeyType {
             _ => Err(Error::UnsupportedKeyType),
         }
     }
+
+    fn name(&self) -> &'static str {
+        match self {
+            KeyType::Ed25519 => "ed25519",
+            KeyType::RsaSha512 => "rsasha512",
+        }
+    }
 }
+
+fn leak_c_str(s: String) -> *const c_char {
+    let mut v = s.into_bytes();
+    v.push(0);
+
+    Box::leak(v.into_boxed_slice()).as_ptr() as *const c_char
+}
+
+static mut SECUREBOOT_VARS: [*const c_char; 4] = [core::ptr::null(); 4];
 
 #[derive(Debug)]
 pub enum Error {
@@ -195,6 +212,10 @@ fn load_image(spec: &str) -> Result<Vec<u8>, Error> {
 
     let image_buf = read_file(&fs, &path)?;
 
+    let mut enforcing = false;
+    let mut keytype = "";
+    let mut key_b64 = "";
+
     let enforce_secureboot = args.next();
     if enforce_secureboot.is_some() {
         if enforce_secureboot.ok_or(Error::BadArgs("should be impossible".into()))? != "secureboot"
@@ -207,14 +228,42 @@ fn load_image(spec: &str) -> Result<Vec<u8>, Error> {
             args.next()
                 .ok_or(Error::BadArgs("expected to read secureboot keytype".into()))?,
         )?;
-        let pubkey = String::from_utf8(BASE64_STANDARD.decode(args.next().ok_or(
-            Error::BadArgs("expected to read secureboot public key".into()),
-        )?)?)?;
+        let pubkey_b64 = args.next().ok_or(Error::BadArgs(
+            "expected to read secureboot public key".into(),
+        ))?;
+        let pubkey = String::from_utf8(BASE64_STANDARD.decode(pubkey_b64)?)?;
         let sig_buf = read_file(&fs, format!("{path}.sig").as_ref())?;
         verify_signature(&image_buf, &sig_buf, &pubkey_type, &pubkey)?;
+
+        enforcing = true;
+        keytype = pubkey_type.name();
+        key_b64 = pubkey_b64;
+    }
+
+    unsafe {
+        SECUREBOOT_VARS[0] = leak_c_str(format!(
+            "chosen.asahi,m1n1-stage1-secureboot-enforcing={}",
+            enforcing
+        ));
+
+        if enforcing {
+            SECUREBOOT_VARS[1] = leak_c_str(format!(
+                "chosen.asahi,m1n1-stage1-secureboot-keytype={}",
+                keytype
+            ));
+            SECUREBOOT_VARS[2] = leak_c_str(format!(
+                "chosen.asahi,m1n1-stage1-secureboot-pubkey-base64={}",
+                key_b64
+            ));
+        }
     }
 
     Ok(image_buf)
+}
+
+#[no_mangle]
+pub extern "C" fn rust_chainload_secureboot() -> *const *const c_char {
+    core::ptr::addr_of!(SECUREBOOT_VARS).cast::<*const c_char>()
 }
 
 #[no_mangle]

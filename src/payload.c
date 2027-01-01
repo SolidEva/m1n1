@@ -313,7 +313,7 @@ int payload_run(void)
         p = load_one_payload(p, 0);
 
     if (chainload_spec) {
-        return chainload_load(chainload_spec, chosen, chosen_cnt);
+        return chainload_load(chainload_spec, chosen, chosen_cnt, MAX_CHOSEN_VARS);
     }
 
     if (kernel && fdt) {
